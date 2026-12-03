@@ -15,7 +15,7 @@ help=Double-click block: a press is ignored if it comes less than X ms after you
 
 col_button=Button
 col_click=Double-click block
-col_hold=Release hold
+hold_all=Release hold (all buttons):
 col_blocked=Blocked
 
 btn_left=Left button

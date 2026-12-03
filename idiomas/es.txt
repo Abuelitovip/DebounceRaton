@@ -15,7 +15,7 @@ help=Anti doble clic: se ignora una pulsación que llega antes de X ms desde que
 
 col_button=Botón
 col_click=Anti doble clic
-col_hold=Retener soltar
+hold_all=Retener soltar (todos los botones):
 col_blocked=Bloqueados
 
 btn_left=Botón izquierdo

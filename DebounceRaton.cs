@@ -60,7 +60,6 @@ class Btn
     public string Name { get { return Lang.T("btn_" + Key); } }
     public bool On;
     public int Ms;       // tiempo mínimo entre soltar y volver a pulsar (anti doble clic)
-    public int HoldMs;   // cuánto se retiene cada "soltar" (protege pulsaciones mantenidas); 0 = no retener
     public uint LastUp;
     public bool HasUp, SuppressUp;
     public bool LogicalDown;   // lo que cree Windows: botón pulsado
@@ -69,7 +68,7 @@ class Btn
     public HiResDelay HoldTimer;
     public int Blocked;
     public CheckBox Chk;
-    public NumericUpDown Num, HoldNum;
+    public NumericUpDown Num;
     public Label Lbl;
 }
 
@@ -109,6 +108,7 @@ class MainForm : Form
     // ---------- estado ----------
     Btn[] btns;
     bool globalOn = true;
+    int holdMs = 50;     // cuánto se retiene cada "soltar", igual para todos los botones; 0 = no retener
     bool loading;
     List<string> pendingLog = new List<string>();
     string cfgPath = Settings.Path;
@@ -130,11 +130,11 @@ class MainForm : Form
         this.startHidden = startHidden;
 
         btns = new Btn[] {
-            new Btn { Key = "left",   On = true,  Ms = 300, HoldMs = 300 },
-            new Btn { Key = "right",  On = true,  Ms = 300, HoldMs = 300 },
-            new Btn { Key = "middle", On = true,  Ms = 300, HoldMs = 300 },
-            new Btn { Key = "x1",     On = false, Ms = 300, HoldMs = 300 },
-            new Btn { Key = "x2",     On = false, Ms = 300, HoldMs = 300 },
+            new Btn { Key = "left",   On = true,  Ms = 300 },
+            new Btn { Key = "right",  On = true,  Ms = 300 },
+            new Btn { Key = "middle", On = true,  Ms = 300 },
+            new Btn { Key = "x1",     On = false, Ms = 300 },
+            new Btn { Key = "x2",     On = false, Ms = 300 },
         };
         LoadConfig();
         for (int i = 0; i < btns.Length; i++)
@@ -236,14 +236,14 @@ class MainForm : Form
                             b.LastUp = now; b.HasUp = true;
                             return (IntPtr)1;
                         }
-                        if (b.On && b.HoldMs > 0 && b.LogicalDown && !b.PendingUp)
+                        if (b.On && holdMs > 0 && b.LogicalDown && !b.PendingUp)
                         {
                             // retener el "soltar" unos ms por si viene un "pulsar" falso detrás
                             b.PendingUp = true;
                             b.PendingUpTime = now;
-                            b.HoldTimer.Start(b.HoldMs);
+                            b.HoldTimer.Start(holdMs);
 #if TEST_MODE
-                            Trace.Log("hold start idx=" + idx + " ms=" + b.HoldMs);
+                            Trace.Log("hold start idx=" + idx + " ms=" + holdMs);
 #endif
                             return (IntPtr)1;
                         }
@@ -268,7 +268,7 @@ class MainForm : Form
             {
                 if (!b.HoldTimer.IsCurrent(timerGen)) return false;
                 // por si el aviso era de una retención anterior: si aún no ha pasado el tiempo, esperar al siguiente
-                if (b.PendingUp && unchecked((uint)clock.ElapsedMilliseconds - b.PendingUpTime) + 2 < (uint)b.HoldMs) return false;
+                if (b.PendingUp && unchecked((uint)clock.ElapsedMilliseconds - b.PendingUpTime) + 2 < (uint)holdMs) return false;
             }
             b.HoldTimer.Stop();
             if (!b.PendingUp) return false;
@@ -323,7 +323,7 @@ class MainForm : Form
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.Font;
         Font = new Font("Segoe UI", 9f);
-        ClientSize = new Size(560, 590);
+        ClientSize = new Size(560, 626);
         StartPosition = FormStartPosition.CenterScreen;
 
         chkGlobal = new CheckBox { Text = Lang.T("filter_on"), Left = 14, Top = 12, Width = 280, Checked = globalOn, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
@@ -353,32 +353,34 @@ class MainForm : Form
         };
         Controls.Add(help);
 
-        Label h1 = new Label { Text = Lang.T("col_button"), Left = 14, Top = 100, Width = 150, ForeColor = Color.DimGray };
-        Label h2 = new Label { Text = Lang.T("col_click"), Left = 190, Top = 100, Width = 110, ForeColor = Color.DimGray };
-        Label h3 = new Label { Text = Lang.T("col_hold"), Left = 300, Top = 100, Width = 110, ForeColor = Color.DimGray };
-        Label h4 = new Label { Text = Lang.T("col_blocked"), Left = 430, Top = 100, Width = 110, ForeColor = Color.DimGray };
-        Controls.AddRange(new Control[] { h1, h2, h3, h4 });
-
         loading = true;
+        Label holdLbl = new Label { Text = Lang.T("hold_all"), Left = 14, Top = 102, Width = 280 };
+        NumericUpDown holdNum = new NumericUpDown { Left = 300, Top = 100, Width = 70, Minimum = 0, Maximum = 500, Increment = 5, Value = Math.Max(0, Math.Min(500, holdMs)) };
+        Label holdMsLbl = new Label { Text = "ms", Left = 374, Top = 102, Width = 30 };
+        holdNum.ValueChanged += delegate { if (loading) return; holdMs = (int)holdNum.Value; SaveConfig(); };
+        Controls.AddRange(new Control[] { holdLbl, holdNum, holdMsLbl });
+
+        Label h1 = new Label { Text = Lang.T("col_button"), Left = 14, Top = 138, Width = 150, ForeColor = Color.DimGray };
+        Label h2 = new Label { Text = Lang.T("col_click"), Left = 190, Top = 138, Width = 130, ForeColor = Color.DimGray };
+        Label h4 = new Label { Text = Lang.T("col_blocked"), Left = 340, Top = 138, Width = 110, ForeColor = Color.DimGray };
+        Controls.AddRange(new Control[] { h1, h2, h4 });
+
         for (int i = 0; i < btns.Length; i++)
         {
             Btn b = btns[i];
-            int top = 124 + i * 32;
+            int top = 162 + i * 32;
             b.Chk = new CheckBox { Text = b.Name, Left = 14, Top = top, Width = 170, Checked = b.On };
             b.Num = new NumericUpDown { Left = 190, Top = top - 2, Width = 70, Minimum = 5, Maximum = 1000, Increment = 5, Value = Math.Max(5, Math.Min(1000, b.Ms)) };
             Label ms = new Label { Text = "ms", Left = 264, Top = top, Width = 30 };
-            b.HoldNum = new NumericUpDown { Left = 300, Top = top - 2, Width = 70, Minimum = 0, Maximum = 500, Increment = 5, Value = Math.Max(0, Math.Min(500, b.HoldMs)) };
-            Label ms2 = new Label { Text = "ms", Left = 374, Top = top, Width = 30 };
-            b.Lbl = new Label { Text = "0", Left = 430, Top = top, Width = 100 };
+            b.Lbl = new Label { Text = "0", Left = 340, Top = top, Width = 100 };
             Btn bb = b;
             b.Chk.CheckedChanged += delegate { if (loading) return; bb.On = bb.Chk.Checked; bb.SuppressUp = false; if (!bb.On) ReleasePendingFromUi(bb, Array.IndexOf(btns, bb)); SaveConfig(); };
-            b.HoldNum.ValueChanged += delegate { if (loading) return; bb.HoldMs = (int)bb.HoldNum.Value; SaveConfig(); };
             b.Num.ValueChanged += delegate { if (loading) return; bb.Ms = (int)bb.Num.Value; SaveConfig(); };
-            Controls.AddRange(new Control[] { b.Chk, b.Num, ms, b.HoldNum, ms2, b.Lbl });
+            Controls.AddRange(new Control[] { b.Chk, b.Num, ms, b.Lbl });
         }
         loading = false;
 
-        int y = 124 + btns.Length * 32 + 6;
+        int y = 162 + btns.Length * 32 + 6;
         Button reset = new Button { Text = Lang.T("reset"), Left = 14, Top = y, Width = 200, Height = 28 };
         reset.Click += delegate { foreach (Btn b in btns) b.Blocked = 0; log.Items.Clear(); };
         Controls.Add(reset);
@@ -517,12 +519,13 @@ class MainForm : Form
                 if (eq <= 0) continue;
                 string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
                 if (k == "enabled") globalOn = v == "1";
+                int hv;
+                if (k == "hold" && int.TryParse(v, out hv)) holdMs = Math.Max(0, Math.Min(500, hv));
                 foreach (Btn b in btns)
                 {
                     int n;
                     if (k == b.Key + "_on") b.On = v == "1";
                     else if (k == b.Key + "_ms" && int.TryParse(v, out n)) b.Ms = Math.Max(5, Math.Min(1000, n));
-                    else if (k == b.Key + "_hold" && int.TryParse(v, out n)) b.HoldMs = Math.Max(0, Math.Min(500, n));
                 }
             }
         }
@@ -537,11 +540,11 @@ class MainForm : Form
             List<string> lines = new List<string>();
             lines.Add("enabled=" + (globalOn ? "1" : "0"));
             lines.Add("lang=" + Lang.Code);
+            lines.Add("hold=" + holdMs);
             foreach (Btn b in btns)
             {
                 lines.Add(b.Key + "_on=" + (b.On ? "1" : "0"));
                 lines.Add(b.Key + "_ms=" + b.Ms);
-                lines.Add(b.Key + "_hold=" + b.HoldMs);
             }
             File.WriteAllLines(cfgPath, lines.ToArray());
         }

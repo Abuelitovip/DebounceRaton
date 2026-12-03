@@ -2,7 +2,7 @@
 
 <img src="icono.png" width="96" alt="Icono de DebounceRaton">
 
-> **English:** small Windows tray app that fixes **ghost double-clicks** and **drops while holding a button** caused by worn mouse switches. Per button it has a *double-click block* time and a *release hold* time. The interface is in English and Spanish (picked from your Windows language, switchable in the window). Download `DebounceRaton.exe` from [Releases](../../releases), or download the ZIP and run `compilar.bat` to build it yourself with the compiler included in Windows (no SmartScreen warning on the resulting `.exe`).
+> **English:** small Windows tray app that fixes **ghost double-clicks** and **drops while holding a button** caused by worn mouse switches. It has a *double-click block* time per button and one *release hold* time for all buttons. The interface is in English and Spanish (picked from your Windows language, switchable in the window). Download `DebounceRaton.exe` from [Releases](../../releases), or download the ZIP and run `compilar.bat` to build it yourself with the compiler included in Windows (no SmartScreen warning on the resulting `.exe`).
 
 Pequeña app para Windows que evita los **dobles clics fantasma** y los **cortes al mantener pulsado** que provocan los pulsadores de ratón gastados (rebote del switch).
 
@@ -10,14 +10,14 @@ Un solo `.exe` de ~25 KB, sin instalación ni dependencias: usa el .NET Framewor
 
 ## Qué hace
 
-Por cada botón (izquierdo, derecho, central y los dos laterales) tiene dos tiempos configurables:
+Tiene dos tiempos configurables. El anti doble clic se ajusta por botón (izquierdo, derecho, central y los dos laterales); la retención es una sola para todos:
 
 | Ajuste | Qué hace |
 |---|---|
 | **Anti doble clic** | Ignora una pulsación que llega antes de X ms desde que soltaste ese botón. Elimina los dobles clics fantasma. |
-| **Retener soltar** | Cada "soltar" espera X ms antes de enviarse. Si en ese tiempo llega un "pulsar", era un rebote: se descartan los dos y el botón sigue pulsado. Protege arrastres y pulsaciones largas. `0` = desactivado. |
+| **Retener soltar** (todos los botones) | Cada "soltar" espera X ms antes de enviarse. Si en ese tiempo llega un "pulsar", era un rebote: se descartan los dos y el botón sigue pulsado. Protege arrastres y pulsaciones largas. `0` = desactivado. |
 
-Por defecto los dos tiempos están a **300 ms** en los botones izquierdo, derecho y central.
+Por defecto: anti doble clic a **300 ms** en los botones izquierdo, derecho y central, y retener soltar a **50 ms**.
 
 Ejemplo: mantienes el clic 9 segundos y a los 3 s el ratón suelta y vuelve a pulsar solo 80 ms después. Con "Retener soltar" a 100 ms o más, el programa en primer plano ve una única pulsación de 9 s.
 

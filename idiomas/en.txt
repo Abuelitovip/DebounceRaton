@@ -1,0 +1,42 @@
+# DebounceRaton texts in English.
+# Format: key=text. {0}, {1} are replaced with values. \n is a line break.
+# To add a language: copy this file with its 2-letter code (fr.txt, de.txt...),
+# translate everything after the "=" and run compilar.bat.
+_name=English
+
+title=DebounceRaton - mouse double-click fix
+already_running=DebounceRaton is already running (look for it in the system tray).
+hook_error=Could not install the mouse hook (error {0}).
+startup_error=Could not change the start-with-Windows setting: {0}
+
+filter_on=Filter enabled
+language=Language:
+help=Double-click block: a press is ignored if it comes less than X ms after you released that button.\nRelease hold: every release waits X ms; if a press arrives right after, it was a glitch and the button stays held (protects drags and long presses). 0 = no hold.
+
+col_button=Button
+col_click=Double-click block
+col_hold=Release hold
+col_blocked=Blocked
+
+btn_left=Left button
+btn_right=Right button
+btn_middle=Middle button
+btn_x1=Side back
+btn_x2=Side forward
+
+reset=Reset counters
+startup=Start with Windows (in the tray)
+log_help=Log (clicks in any window). Double-click normally below to see how many ms separate your real clicks and tune the times.
+hide=Hide to tray
+quit=Exit
+
+log_ok={0}: ok
+log_ok_gap={0}: ok  ({1} ms since release)
+log_blocked={0}: BLOCKED  ({1} ms since release)
+log_merged={0}: BOUNCE WHILE HELD, merged  ({1} ms)
+
+tray_open=Open settings
+tray_tip=DebounceRaton - {0} - blocked: {1}
+state_on=on
+state_off=paused
+balloon=Still running in the tray. Right-click the icon to exit.

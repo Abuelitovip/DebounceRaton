@@ -1,11 +1,13 @@
 // DebounceRaton - evita dobles clics fantasma (rebote del pulsador del ratón).
-// Compilar: C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /out:DebounceRaton.exe DebounceRaton.cs
+// Compilar: ejecuta compilar.bat (mete los textos de la carpeta idiomas dentro del .exe).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -17,12 +19,18 @@ static class Program
     static void Main(string[] args)
     {
         bool created;
+#if TEST_MODE
+        Mutex mutex = new Mutex(true, "DebounceRaton_SingleInstance_Test", out created);
+#else
         Mutex mutex = new Mutex(true, "DebounceRaton_SingleInstance", out created);
+#endif
         if (!created)
         {
-            MessageBox.Show("DebounceRaton ya está en marcha (búscalo en la bandeja del sistema).", "DebounceRaton");
+            Lang.Load(Settings.ReadValue("lang"));
+            MessageBox.Show(Lang.T("already_running"), "DebounceRaton");
             return;
         }
+        Lang.Load(Settings.ReadValue("lang"));
         bool startHidden = Array.IndexOf(args, "/tray") >= 0;
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -33,7 +41,8 @@ static class Program
 
 class Btn
 {
-    public string Name, Key;
+    public string Key;
+    public string Name { get { return Lang.T("btn_" + Key); } }
     public bool On;
     public int Ms;       // tiempo mínimo entre soltar y volver a pulsar (anti doble clic)
     public int HoldMs;   // cuánto se retiene cada "soltar" (protege pulsaciones mantenidas); 0 = no retener
@@ -86,13 +95,13 @@ class MainForm : Form
     bool globalOn = true;
     bool loading;
     List<string> pendingLog = new List<string>();
-    string cfgPath;
+    string cfgPath = Settings.Path;
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string RunName = "DebounceRaton";
 
     // ---------- UI ----------
     NotifyIcon tray;
-    ToolStripMenuItem trayToggle;
+    ToolStripMenuItem trayToggle, trayOpen, trayQuit;
     CheckBox chkGlobal, chkStartup;
     ListBox log;
     System.Windows.Forms.Timer uiTimer;
@@ -103,17 +112,13 @@ class MainForm : Form
     public MainForm(bool startHidden)
     {
         this.startHidden = startHidden;
-        cfgPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DebounceRaton", "config.ini");
-#if TEST_MODE
-        cfgPath = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "config_test.ini");
-#endif
 
         btns = new Btn[] {
-            new Btn { Name = "Botón izquierdo", Key = "left",   On = true,  Ms = 60, HoldMs = 50 },
-            new Btn { Name = "Botón derecho",   Key = "right",  On = true,  Ms = 60, HoldMs = 50 },
-            new Btn { Name = "Botón central",   Key = "middle", On = true,  Ms = 60, HoldMs = 50 },
-            new Btn { Name = "Lateral atrás",   Key = "x1",     On = false, Ms = 60, HoldMs = 50 },
-            new Btn { Name = "Lateral adelante",Key = "x2",     On = false, Ms = 60, HoldMs = 50 },
+            new Btn { Key = "left",   On = true,  Ms = 300, HoldMs = 300 },
+            new Btn { Key = "right",  On = true,  Ms = 300, HoldMs = 300 },
+            new Btn { Key = "middle", On = true,  Ms = 300, HoldMs = 300 },
+            new Btn { Key = "x1",     On = false, Ms = 300, HoldMs = 300 },
+            new Btn { Key = "x2",     On = false, Ms = 300, HoldMs = 300 },
         };
         LoadConfig();
         for (int i = 0; i < btns.Length; i++)
@@ -126,13 +131,16 @@ class MainForm : Form
         iconOff = MakeIcon(false);
         BuildUi();
         BuildTray();
+        uiTimer = new System.Windows.Forms.Timer { Interval = 100 };
+        uiTimer.Tick += delegate { RefreshUi(); };
+        uiTimer.Start();
         ApplyGlobal();
 
         hookProc = HookCallback;
         using (Process p = Process.GetCurrentProcess())
             hook = SetWindowsHookEx(WH_MOUSE_LL, hookProc, GetModuleHandle(p.MainModule.ModuleName), 0);
         if (hook == IntPtr.Zero)
-            MessageBox.Show("No se pudo instalar el hook del ratón (error " + Marshal.GetLastWin32Error() + ").", "DebounceRaton");
+            MessageBox.Show(Lang.T("hook_error", Marshal.GetLastWin32Error()), "DebounceRaton");
     }
 
     protected override void SetVisibleCore(bool value)
@@ -182,7 +190,7 @@ class MainForm : Form
                             b.PendingUp = false;
                             b.HoldTimer.Stop();
                             b.Blocked++;
-                            AddLog(b.Name + ": REBOTE AL MANTENER, unido  (" + g + " ms)");
+                            AddLog(Lang.T("log_merged", b.Name, g));
                             return (IntPtr)1;
                         }
                         if (b.On && b.HasUp)
@@ -192,12 +200,12 @@ class MainForm : Form
                             {
                                 b.SuppressUp = true;
                                 b.Blocked++;
-                                AddLog(b.Name + ": BLOQUEADO  (" + gap + " ms desde soltar)");
+                                AddLog(Lang.T("log_blocked", b.Name, gap));
                                 return (IntPtr)1;
                             }
-                            AddLog(b.Name + ": ok  (" + gap + " ms desde soltar)");
+                            AddLog(Lang.T("log_ok_gap", b.Name, gap));
                         }
-                        else AddLog(b.Name + ": ok");
+                        else AddLog(Lang.T("log_ok", b.Name));
                         b.LogicalDown = true;
                     }
                     else
@@ -254,7 +262,13 @@ class MainForm : Form
     // ---------- interfaz ----------
     void BuildUi()
     {
-        Text = "DebounceRaton - anti doble clic";
+        SuspendLayout();
+        List<Control> old = new List<Control>();
+        foreach (Control c in Controls) old.Add(c);
+        Controls.Clear();
+        foreach (Control c in old) c.Dispose();
+
+        Text = Lang.T("title");
         Icon = iconOn;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -263,23 +277,37 @@ class MainForm : Form
         ClientSize = new Size(560, 590);
         StartPosition = FormStartPosition.CenterScreen;
 
-        chkGlobal = new CheckBox { Text = "Filtro activado", Left = 14, Top = 12, Width = 300, Checked = globalOn, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+        chkGlobal = new CheckBox { Text = Lang.T("filter_on"), Left = 14, Top = 12, Width = 280, Checked = globalOn, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
         chkGlobal.CheckedChanged += delegate { if (loading) return; globalOn = chkGlobal.Checked; ApplyGlobal(); SaveConfig(); };
         Controls.Add(chkGlobal);
+
+        Label langLbl = new Label { Text = Lang.T("language"), Left = 300, Top = 15, Width = 90, TextAlign = ContentAlignment.TopRight };
+        ComboBox langBox = new ComboBox { Left = 394, Top = 11, Width = 150, DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (KeyValuePair<string, string> l in Lang.Available) langBox.Items.Add(l.Value);
+        langBox.SelectedIndex = Lang.Available.FindIndex(delegate (KeyValuePair<string, string> l) { return l.Key == Lang.Code; });
+        langBox.SelectedIndexChanged += delegate
+        {
+            if (langBox.SelectedIndex < 0) return;
+            string code = Lang.Available[langBox.SelectedIndex].Key;
+            if (code == Lang.Code) return;
+            Lang.Load(code);
+            SaveConfig();
+            BeginInvoke((MethodInvoker)delegate { BuildUi(); UpdateTrayTexts(); });
+        };
+        Controls.Add(langLbl);
+        Controls.Add(langBox);
 
         Label help = new Label
         {
             Left = 14, Top = 42, Width = 530, Height = 50,
-            Text = "Anti doble clic: se ignora una pulsación que llega antes de X ms desde que soltaste ese botón.\n" +
-                   "Retener soltar: cada \"soltar\" espera X ms; si justo detrás llega un \"pulsar\", era un fallo y " +
-                   "el botón sigue pulsado (protege arrastres y pulsaciones largas). 0 = no retener."
+            Text = Lang.T("help")
         };
         Controls.Add(help);
 
-        Label h1 = new Label { Text = "Botón", Left = 14, Top = 100, Width = 150, ForeColor = Color.DimGray };
-        Label h2 = new Label { Text = "Anti doble clic", Left = 190, Top = 100, Width = 110, ForeColor = Color.DimGray };
-        Label h3 = new Label { Text = "Retener soltar", Left = 300, Top = 100, Width = 110, ForeColor = Color.DimGray };
-        Label h4 = new Label { Text = "Bloqueados", Left = 430, Top = 100, Width = 110, ForeColor = Color.DimGray };
+        Label h1 = new Label { Text = Lang.T("col_button"), Left = 14, Top = 100, Width = 150, ForeColor = Color.DimGray };
+        Label h2 = new Label { Text = Lang.T("col_click"), Left = 190, Top = 100, Width = 110, ForeColor = Color.DimGray };
+        Label h3 = new Label { Text = Lang.T("col_hold"), Left = 300, Top = 100, Width = 110, ForeColor = Color.DimGray };
+        Label h4 = new Label { Text = Lang.T("col_blocked"), Left = 430, Top = 100, Width = 110, ForeColor = Color.DimGray };
         Controls.AddRange(new Control[] { h1, h2, h3, h4 });
 
         loading = true;
@@ -302,11 +330,11 @@ class MainForm : Form
         loading = false;
 
         int y = 124 + btns.Length * 32 + 6;
-        Button reset = new Button { Text = "Poner contadores a cero", Left = 14, Top = y, Width = 180, Height = 28 };
+        Button reset = new Button { Text = Lang.T("reset"), Left = 14, Top = y, Width = 200, Height = 28 };
         reset.Click += delegate { foreach (Btn b in btns) b.Blocked = 0; log.Items.Clear(); };
         Controls.Add(reset);
 
-        chkStartup = new CheckBox { Text = "Iniciar con Windows (en la bandeja)", Left = 230, Top = y + 4, Width = 300, Checked = IsStartupOn() };
+        chkStartup = new CheckBox { Text = Lang.T("startup"), Left = 230, Top = y + 4, Width = 300, Checked = IsStartupOn() };
         chkStartup.CheckedChanged += delegate { SetStartup(chkStartup.Checked); };
         Controls.Add(chkStartup);
 
@@ -314,23 +342,21 @@ class MainForm : Form
         Label lt = new Label
         {
             Left = 14, Top = y, Width = 530, Height = 34,
-            Text = "Registro (clics en cualquier ventana). Haz doble clic normal aquí abajo para ver " +
-                   "cuántos ms separan tus clics reales y ajustar el umbral por debajo de eso."
+            Text = Lang.T("log_help")
         };
         Controls.Add(lt);
         y += 38;
+        ListBox oldLog = log;
         log = new ListBox { Left = 14, Top = y, Width = 530, Height = ClientSize.Height - y - 50, IntegralHeight = false, Font = new Font("Consolas", 9f) };
         Controls.Add(log);
+        if (oldLog != null) { foreach (object o in oldLog.Items) log.Items.Add(o); log.TopIndex = Math.Max(0, log.Items.Count - 1); }
 
-        Button hide = new Button { Text = "Ocultar en la bandeja", Left = 14, Top = ClientSize.Height - 40, Width = 180, Height = 28 };
+        Button hide = new Button { Text = Lang.T("hide"), Left = 14, Top = ClientSize.Height - 40, Width = 200, Height = 28 };
         hide.Click += delegate { Hide(); };
-        Button quit = new Button { Text = "Salir", Left = 464, Top = ClientSize.Height - 40, Width = 80, Height = 28 };
+        Button quit = new Button { Text = Lang.T("quit"), Left = 444, Top = ClientSize.Height - 40, Width = 100, Height = 28 };
         quit.Click += delegate { ExitApp(); };
         Controls.AddRange(new Control[] { hide, quit });
-
-        uiTimer = new System.Windows.Forms.Timer { Interval = 100 };
-        uiTimer.Tick += delegate { RefreshUi(); };
-        uiTimer.Start();
+        ResumeLayout();
     }
 
     void RefreshUi()
@@ -354,7 +380,7 @@ class MainForm : Form
             }
             pendingLog.Clear();
         }
-        string tip = "DebounceRaton - " + (globalOn ? "activo" : "pausado") + " - bloqueados: " + total;
+        string tip = Lang.T("tray_tip", Lang.T(globalOn ? "state_on" : "state_off"), total);
         if (tip.Length > 63) tip = tip.Substring(0, 63);
         if (tray.Text != tip) tray.Text = tip;
     }
@@ -362,15 +388,25 @@ class MainForm : Form
     void BuildTray()
     {
         ContextMenuStrip menu = new ContextMenuStrip();
-        menu.Items.Add("Abrir ajustes", null, delegate { ShowSettings(); });
-        trayToggle = new ToolStripMenuItem("Filtro activado") { CheckOnClick = true, Checked = globalOn };
+        trayOpen = new ToolStripMenuItem("", null, delegate { ShowSettings(); });
+        menu.Items.Add(trayOpen);
+        trayToggle = new ToolStripMenuItem("") { CheckOnClick = true, Checked = globalOn };
         trayToggle.CheckedChanged += delegate { if (chkGlobal.Checked != trayToggle.Checked) chkGlobal.Checked = trayToggle.Checked; };
         menu.Items.Add(trayToggle);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Salir", null, delegate { ExitApp(); });
+        trayQuit = new ToolStripMenuItem("", null, delegate { ExitApp(); });
+        menu.Items.Add(trayQuit);
+        UpdateTrayTexts();
 
         tray = new NotifyIcon { Icon = iconOn, Text = "DebounceRaton", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowSettings(); };
+    }
+
+    void UpdateTrayTexts()
+    {
+        trayOpen.Text = Lang.T("tray_open");
+        trayToggle.Text = Lang.T("filter_on");
+        trayQuit.Text = Lang.T("quit");
     }
 
     void ShowSettings()
@@ -396,7 +432,7 @@ class MainForm : Form
         {
             e.Cancel = true;
             Hide();
-            tray.ShowBalloonTip(2000, "DebounceRaton", "Sigue funcionando en la bandeja. Clic derecho en el icono para salir.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(2000, "DebounceRaton", Lang.T("balloon"), ToolTipIcon.Info);
             return;
         }
         base.OnFormClosing(e);
@@ -474,6 +510,7 @@ class MainForm : Form
             Directory.CreateDirectory(Path.GetDirectoryName(cfgPath));
             List<string> lines = new List<string>();
             lines.Add("enabled=" + (globalOn ? "1" : "0"));
+            lines.Add("lang=" + Lang.Code);
             foreach (Btn b in btns)
             {
                 lines.Add(b.Key + "_on=" + (b.On ? "1" : "0"));
@@ -501,7 +538,7 @@ class MainForm : Form
                 else k.DeleteValue(RunName, false);
             }
         }
-        catch (Exception ex) { MessageBox.Show("No se pudo cambiar el inicio automático: " + ex.Message); }
+        catch (Exception ex) { MessageBox.Show(Lang.T("startup_error", ex.Message)); }
     }
 }
 
@@ -556,5 +593,112 @@ class HiResDelay
             }
             catch { }
         }
+    }
+}
+
+// Ruta del archivo de configuración y lectura de un valor suelto (para el idioma antes de abrir la ventana).
+static class Settings
+{
+#if TEST_MODE
+    public static readonly string Path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.ExecutablePath), "config_test.ini");
+#else
+    public static readonly string Path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DebounceRaton", "config.ini");
+#endif
+
+    public static string ReadValue(string key)
+    {
+        try
+        {
+            if (!File.Exists(Path)) return null;
+            foreach (string line in File.ReadAllLines(Path))
+            {
+                int eq = line.IndexOf('=');
+                if (eq > 0 && line.Substring(0, eq).Trim() == key) return line.Substring(eq + 1).Trim();
+            }
+        }
+        catch { }
+        return null;
+    }
+}
+
+// Textos de la interfaz. Se leen de los archivos idiomas\xx.txt que compilar.bat mete en el .exe
+// (recurso "lang.xx.txt"). Si junto al .exe hay una carpeta "idiomas", sus archivos tienen prioridad,
+// así se puede probar una traducción sin recompilar.
+static class Lang
+{
+    public static string Code = "en";
+    public static List<KeyValuePair<string, string>> Available = new List<KeyValuePair<string, string>>(); // código, nombre
+    static Dictionary<string, Dictionary<string, string>> all;
+    static Dictionary<string, string> cur, fallback;
+
+    static void LoadAll()
+    {
+        if (all != null) return;
+        all = new Dictionary<string, Dictionary<string, string>>();
+        Assembly asm = Assembly.GetExecutingAssembly();
+        foreach (string res in asm.GetManifestResourceNames())
+        {
+            if (!res.StartsWith("lang.") || !res.EndsWith(".txt")) continue;
+            string code = res.Substring(5, res.Length - 9).ToLowerInvariant();
+            using (Stream st = asm.GetManifestResourceStream(res))
+            using (StreamReader r = new StreamReader(st, System.Text.Encoding.UTF8))
+                all[code] = Parse(r.ReadToEnd());
+        }
+        try
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.ExecutablePath), "idiomas");
+            if (Directory.Exists(dir))
+                foreach (string f in Directory.GetFiles(dir, "*.txt"))
+                    all[System.IO.Path.GetFileNameWithoutExtension(f).ToLowerInvariant()] = Parse(File.ReadAllText(f, System.Text.Encoding.UTF8));
+        }
+        catch { }
+        foreach (KeyValuePair<string, Dictionary<string, string>> kv in all)
+        {
+            string name;
+            if (!kv.Value.TryGetValue("_name", out name)) name = kv.Key;
+            Available.Add(new KeyValuePair<string, string>(kv.Key, name));
+        }
+        Available.Sort(delegate (KeyValuePair<string, string> a, KeyValuePair<string, string> b)
+        {
+            return string.Compare(a.Value, b.Value, StringComparison.CurrentCultureIgnoreCase);
+        });
+    }
+
+    static Dictionary<string, string> Parse(string text)
+    {
+        Dictionary<string, string> d = new Dictionary<string, string>();
+        foreach (string raw in text.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r').TrimStart((char)0xFEFF);
+            if (line.Length == 0 || line[0] == '#') continue;
+            int eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            d[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Replace(@"\n", "\n"); // \n escrito en el archivo = salto de línea
+        }
+        return d;
+    }
+
+    // Elige: el guardado en la configuración > el idioma de Windows > inglés > el primero que haya.
+    public static void Load(string preferred)
+    {
+        LoadAll();
+        string sys = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant();
+        string[] tries = { preferred, sys, "en" };
+        string pick = null;
+        foreach (string t in tries) if (t != null && all.ContainsKey(t)) { pick = t; break; }
+        if (pick == null && Available.Count > 0) pick = Available[0].Key;
+        Code = pick ?? "en";
+        cur = pick != null ? all[pick] : new Dictionary<string, string>();
+        if (!all.TryGetValue("en", out fallback)) fallback = new Dictionary<string, string>();
+    }
+
+    // Busca el texto en el idioma elegido; si falta, en inglés; si tampoco, devuelve la clave.
+    public static string T(string key, params object[] args)
+    {
+        string s;
+        if (cur == null || !cur.TryGetValue(key, out s))
+            if (fallback == null || !fallback.TryGetValue(key, out s)) s = key;
+        if (args.Length > 0) { try { s = string.Format(s, args); } catch (FormatException) { } }
+        return s;
     }
 }

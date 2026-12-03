@@ -1,0 +1,42 @@
+# Textos de DebounceRaton en español.
+# Formato: clave=texto. {0}, {1} se sustituyen por valores. \n es un salto de línea.
+# Para crear otro idioma: copia este archivo con el código de 2 letras (fr.txt, de.txt...),
+# traduce lo que va después del "=" y ejecuta compilar.bat.
+_name=Español
+
+title=DebounceRaton - anti doble clic
+already_running=DebounceRaton ya está en marcha (búscalo en la bandeja del sistema).
+hook_error=No se pudo instalar el hook del ratón (error {0}).
+startup_error=No se pudo cambiar el inicio automático: {0}
+
+filter_on=Filtro activado
+language=Idioma:
+help=Anti doble clic: se ignora una pulsación que llega antes de X ms desde que soltaste ese botón.\nRetener soltar: cada "soltar" espera X ms; si justo detrás llega un "pulsar", era un fallo y el botón sigue pulsado (protege arrastres y pulsaciones largas). 0 = no retener.
+
+col_button=Botón
+col_click=Anti doble clic
+col_hold=Retener soltar
+col_blocked=Bloqueados
+
+btn_left=Botón izquierdo
+btn_right=Botón derecho
+btn_middle=Botón central
+btn_x1=Lateral atrás
+btn_x2=Lateral adelante
+
+reset=Poner contadores a cero
+startup=Iniciar con Windows (en la bandeja)
+log_help=Registro (clics en cualquier ventana). Haz doble clic normal aquí abajo para ver cuántos ms separan tus clics reales y ajustar los tiempos.
+hide=Ocultar en la bandeja
+quit=Salir
+
+log_ok={0}: ok
+log_ok_gap={0}: ok  ({1} ms desde soltar)
+log_blocked={0}: BLOQUEADO  ({1} ms desde soltar)
+log_merged={0}: REBOTE AL MANTENER, unido  ({1} ms)
+
+tray_open=Abrir ajustes
+tray_tip=DebounceRaton - {0} - bloqueados: {1}
+state_on=activo
+state_off=pausado
+balloon=Sigue funcionando en la bandeja. Clic derecho en el icono para salir.

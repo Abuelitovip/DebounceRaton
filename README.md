@@ -1,5 +1,7 @@
 # DebounceRaton
 
+> **English:** small Windows tray app that fixes **ghost double-clicks** and **drops while holding a button** caused by worn mouse switches. Per button it has a *double-click block* time and a *release hold* time. The interface is in English and Spanish (picked from your Windows language, switchable in the window). Download `DebounceRaton.exe` from [Releases](../../releases), or download the ZIP and run `compilar.bat` to build it yourself with the compiler included in Windows (no SmartScreen warning on the resulting `.exe`).
+
 Pequeña app para Windows que evita los **dobles clics fantasma** y los **cortes al mantener pulsado** que provocan los pulsadores de ratón gastados (rebote del switch).
 
 Un solo `.exe` de ~25 KB, sin instalación ni dependencias: usa el .NET Framework 4 que ya viene con Windows 10/11.
@@ -12,6 +14,8 @@ Por cada botón (izquierdo, derecho, central y los dos laterales) tiene dos tiem
 |---|---|
 | **Anti doble clic** | Ignora una pulsación que llega antes de X ms desde que soltaste ese botón. Elimina los dobles clics fantasma. |
 | **Retener soltar** | Cada "soltar" espera X ms antes de enviarse. Si en ese tiempo llega un "pulsar", era un rebote: se descartan los dos y el botón sigue pulsado. Protege arrastres y pulsaciones largas. `0` = desactivado. |
+
+Por defecto los dos tiempos están a **300 ms** en los botones izquierdo, derecho y central.
 
 Ejemplo: mantienes el clic 9 segundos y a los 3 s el ratón suelta y vuelve a pulsar solo 80 ms después. Con "Retener soltar" a 100 ms o más, el programa en primer plano ve una única pulsación de 9 s.
 
@@ -32,6 +36,15 @@ Más cosas:
 - Opción **Iniciar con Windows**.
 - La configuración se guarda en `%APPDATA%\DebounceRaton\config.ini`.
 - Ignora los clics simulados por otros programas (macros, automatizaciones).
+- Interfaz en **español e inglés** (ver abajo).
+
+## Idiomas
+
+Los textos están en la carpeta [`idiomas`](idiomas), un archivo por idioma (`es.txt`, `en.txt`). `compilar.bat` los mete todos dentro del `.exe`. Al abrirse usa el idioma de Windows (si no está, inglés) y en la ventana hay un desplegable **Idioma** para cambiarlo; la elección se guarda.
+
+**Añadir un idioma:** copia `idiomas/en.txt` con el código de 2 letras del idioma (por ejemplo `fr.txt`), traduce lo que va después de cada `=` (deja igual las claves y los `{0}`, `{1}`) y ejecuta `compilar.bat`. Si falta algún texto, se muestra en inglés.
+
+Para probar una traducción sin recompilar, pon una carpeta `idiomas` junto al `.exe`: sus archivos tienen prioridad sobre los de dentro.
 
 ## Descargar
 
@@ -43,10 +56,10 @@ Dos opciones:
 
 ## Compilar a mano
 
-`compilar.bat` hace exactamente esto (en PowerShell, dentro de la carpeta):
+`compilar.bat` hace esto (en PowerShell, dentro de la carpeta), con un `/resource` por cada archivo de `idiomas`:
 
 ```powershell
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe DebounceRaton.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe /resource:idiomas\es.txt,lang.es.txt /resource:idiomas\en.txt,lang.en.txt DebounceRaton.cs
 ```
 
 ## Cómo funciona por dentro

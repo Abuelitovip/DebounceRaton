@@ -1,6 +1,6 @@
 // Prueba automática: observa lo que deja pasar DebounceRaton (modo TEST) y se come los clics para no tocar nada.
 // Uso (desde la raíz del repo):
-//   csc /target:winexe /define:TEST_MODE /out:pruebas\DebounceTest.exe DebounceRaton.cs
+//   csc /target:winexe /define:TEST_MODE /out:pruebas\DebounceTest.exe /resource:idiomas\es.txt,lang.es.txt /resource:idiomas\en.txt,lang.en.txt DebounceRaton.cs
 //   csc /target:exe /r:System.Windows.Forms.dll /out:pruebas\Prueba.exe pruebas\Prueba.cs
 //   pruebas\Prueba.exe pruebas\DebounceTest.exe
 // La versión TEST lee sus tiempos de config_test.ini junto a DebounceTest.exe (p. ej. left_ms=300, left_hold=100).

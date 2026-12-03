@@ -35,11 +35,15 @@ Más cosas:
 
 ## Descargar
 
-Baja `DebounceRaton.exe` de la sección [Releases](../../releases) y ábrelo. Al ser un ejecutable sin firmar que vigila el ratón, Windows SmartScreen o algún antivirus pueden avisar; si prefieres, compílalo tú mismo (abajo).
+Dos opciones:
 
-## Compilar
+1. **Compilarlo tú (sin avisos de SmartScreen).** Pulsa **Code → Download ZIP**, descomprímelo y haz doble clic en `compilar.bat`. Genera `DebounceRaton.exe` en la misma carpeta en un par de segundos, sin instalar nada. Como el `.exe` lo crea tu propio PC, Windows no lo trata como descargado y no avisa al abrirlo.
+   - Si Windows avisa al abrir `compilar.bat` (porque el ZIP vino de Internet), pulsa **Más información → Ejecutar de todas formas**. Para evitarlo, antes de descomprimir haz clic derecho en el ZIP → **Propiedades** → **Desbloquear**.
+2. **Exe ya hecho.** Baja `DebounceRaton.exe` de [Releases](../../releases). Al ser un ejecutable sin firmar, SmartScreen mostrará un aviso la primera vez: **Más información → Ejecutar de todas formas**.
 
-No hace falta instalar nada. En PowerShell, dentro de la carpeta del repositorio:
+## Compilar a mano
+
+`compilar.bat` hace exactamente esto (en PowerShell, dentro de la carpeta):
 
 ```powershell
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe DebounceRaton.cs

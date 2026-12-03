@@ -1,5 +1,7 @@
 # DebounceRaton
 
+<img src="icono.png" width="96" alt="Icono de DebounceRaton">
+
 > **English:** small Windows tray app that fixes **ghost double-clicks** and **drops while holding a button** caused by worn mouse switches. Per button it has a *double-click block* time and a *release hold* time. The interface is in English and Spanish (picked from your Windows language, switchable in the window). Download `DebounceRaton.exe` from [Releases](../../releases), or download the ZIP and run `compilar.bat` to build it yourself with the compiler included in Windows (no SmartScreen warning on the resulting `.exe`).
 
 Pequeña app para Windows que evita los **dobles clics fantasma** y los **cortes al mantener pulsado** que provocan los pulsadores de ratón gastados (rebote del switch).
@@ -59,8 +61,10 @@ Dos opciones:
 `compilar.bat` hace esto (en PowerShell, dentro de la carpeta), con un `/resource` por cada archivo de `idiomas`:
 
 ```powershell
-C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe /resource:idiomas\es.txt,lang.es.txt /resource:idiomas\en.txt,lang.en.txt DebounceRaton.cs
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe /win32icon:icono.ico /resource:idiomas\es.txt,lang.es.txt /resource:idiomas\en.txt,lang.en.txt DebounceRaton.cs
 ```
+
+El icono se dibuja en el propio código (clase `IconArt`). Si lo cambias, regenera `icono.ico` con `DebounceRaton.exe /exportar-icono icono.ico` y vuelve a compilar.
 
 ## Cómo funciona por dentro
 

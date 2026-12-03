@@ -30,9 +30,13 @@ for %%f in (idiomas\*.txt) do (
     set "LANGS=!LANGS! %%~nf"
 )
 
+rem Icono del .exe / Exe icon
+set "ICON="
+if exist icono.ico set "ICON=/win32icon:icono.ico"
+
 echo Compilando / Compiling DebounceRaton.exe ...
 echo Idiomas / Languages:!LANGS!
-"%CSC%" /nologo /target:winexe /optimize+ /out:DebounceRaton.exe !RES! DebounceRaton.cs
+"%CSC%" /nologo /target:winexe /optimize+ /out:DebounceRaton.exe !ICON! !RES! DebounceRaton.cs
 if errorlevel 1 (
     echo.
     echo Ha fallado la compilacion. / Build failed.

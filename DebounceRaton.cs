@@ -18,6 +18,12 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        int ei = Array.IndexOf(args, "/exportar-icono");
+        if (ei >= 0 && ei + 1 < args.Length)
+        {
+            File.WriteAllBytes(args[ei + 1], IconArt.BuildIco(Array.IndexOf(args, "pausado") < 0));
+            return;
+        }
         bool created;
 #if TEST_MODE
         Mutex mutex = new Mutex(true, "DebounceRaton_SingleInstance_Test", out created);
@@ -398,7 +404,7 @@ class MainForm : Form
         menu.Items.Add(trayQuit);
         UpdateTrayTexts();
 
-        tray = new NotifyIcon { Icon = iconOn, Text = "DebounceRaton", ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { Icon = new Icon(iconOn, SystemInformation.SmallIconSize), Text = "DebounceRaton", ContextMenuStrip = menu, Visible = true };
         tray.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowSettings(); };
     }
 
@@ -421,7 +427,7 @@ class MainForm : Form
     {
         if (!globalOn) { ReleaseAllPending(); foreach (Btn b in btns) b.SuppressUp = false; }
         Icon ic = globalOn ? iconOn : iconOff;
-        if (tray != null) tray.Icon = ic;
+        if (tray != null) tray.Icon = new Icon(ic, SystemInformation.SmallIconSize);
         Icon = ic;
         if (trayToggle != null && trayToggle.Checked != globalOn) trayToggle.Checked = globalOn;
     }
@@ -449,34 +455,7 @@ class MainForm : Form
 
     static Icon MakeIcon(bool on)
     {
-        using (Bitmap bmp = new Bitmap(32, 32))
-        {
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.Clear(Color.Transparent);
-                Color c = on ? Color.FromArgb(34, 160, 80) : Color.FromArgb(140, 140, 140);
-                using (GraphicsPath path = new GraphicsPath())
-                {
-                    // silueta de ratón
-                    path.AddArc(7, 2, 18, 18, 180, 180);
-                    path.AddLine(25, 11, 25, 20);
-                    path.AddArc(7, 12, 18, 18, 0, 180);
-                    path.CloseFigure();
-                    using (SolidBrush br = new SolidBrush(c)) g.FillPath(br, path);
-                }
-                using (Pen p = new Pen(Color.White, 2f))
-                {
-                    g.DrawLine(p, 16, 3, 16, 12);
-                    g.DrawLine(p, 8, 12, 24, 12);
-                }
-            }
-            IntPtr h = bmp.GetHicon();
-            Icon tmp = Icon.FromHandle(h);
-            Icon copy = (Icon)tmp.Clone();
-            DestroyIcon(h);
-            return copy;
-        }
+        return new Icon(new MemoryStream(IconArt.BuildIco(on)));
     }
 
     // ---------- configuración ----------
@@ -700,5 +679,126 @@ static class Lang
             if (fallback == null || !fallback.TryGetValue(key, out s)) s = key;
         if (args.Length > 0) { try { s = string.Format(s, args); } catch (FormatException) { } }
         return s;
+    }
+}
+
+// Icono del programa: un ratón con el botón izquierdo resaltado. Verde = activo, gris = pausado.
+// Se dibuja en código; "DebounceRaton.exe /exportar-icono icono.ico" guarda la versión activa en un .ico
+// (compilar.bat lo usa como icono del .exe).
+static class IconArt
+{
+    static readonly int[] Sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
+
+    public static void Draw(Graphics g, int size, bool on)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.Clear(Color.Transparent);
+        float s = size;
+        float outline = Math.Max(1f, s * 0.045f);
+        float w = s * 0.62f, h = s * 0.92f;
+        float x = (s - w) / 2f, y = (s - h) / 2f;
+        float split = y + h * 0.42f;                     // línea entre botones y cuerpo
+
+        Color top = on ? Color.FromArgb(70, 200, 110) : Color.FromArgb(185, 185, 185);
+        Color bottom = on ? Color.FromArgb(20, 130, 65) : Color.FromArgb(115, 115, 115);
+        Color edge = on ? Color.FromArgb(10, 85, 40) : Color.FromArgb(80, 80, 80);
+
+        using (GraphicsPath body = new GraphicsPath())
+        {
+            body.AddArc(x, y, w, w, 180, 180);
+            body.AddLine(x + w, y + w / 2f, x + w, y + h - w / 2f);
+            body.AddArc(x, y + h - w, w, w, 0, 180);
+            body.CloseFigure();
+
+            using (LinearGradientBrush br = new LinearGradientBrush(new RectangleF(x, y, w, h), top, bottom, 90f))
+                g.FillPath(br, body);
+
+            // botón izquierdo resaltado
+            Region old = g.Clip;
+            g.SetClip(body, CombineMode.Intersect);
+            using (SolidBrush hi = new SolidBrush(Color.FromArgb(on ? 120 : 90, 255, 255, 255)))
+                g.FillRectangle(hi, x, y, w / 2f, split - y);
+            g.Clip = old;
+
+            using (Pen p = new Pen(Color.FromArgb(235, 255, 255, 255), Math.Max(1f, s * 0.035f)))
+            {
+                g.DrawLine(p, x + w * 0.04f, split, x + w * 0.96f, split);
+                g.DrawLine(p, x + w / 2f, y + w * 0.04f, x + w / 2f, split);
+            }
+
+            // rueda
+            if (size >= 24)
+            {
+                float rw = w * 0.16f, rh = h * 0.17f;
+                RectangleF wheel = new RectangleF(x + (w - rw) / 2f, y + h * 0.12f, rw, rh);
+                using (GraphicsPath wp = new GraphicsPath())
+                {
+                    wp.AddArc(wheel.X, wheel.Y, rw, rw, 180, 180);
+                    wp.AddArc(wheel.X, wheel.Bottom - rw, rw, rw, 0, 180);
+                    wp.CloseFigure();
+                    using (SolidBrush wb = new SolidBrush(edge)) g.FillPath(wb, wp);
+                }
+            }
+
+            using (Pen p = new Pen(edge, outline)) g.DrawPath(p, body);
+        }
+    }
+
+    // .ico con varios tamaños: 256 px en PNG (lo normal) y el resto como mapa de bits de 32 bits,
+    // que es lo que entienden bien tanto Windows como System.Drawing.
+    public static byte[] BuildIco(bool on)
+    {
+        List<byte[]> pngs = new List<byte[]>();
+        foreach (int sz in Sizes)
+        {
+            using (Bitmap bmp = new Bitmap(sz, sz, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp)) Draw(g, sz, on);
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    if (sz >= 256) bmp.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    else WriteDib(bmp, ms);
+                    pngs.Add(ms.ToArray());
+                }
+            }
+        }
+        using (MemoryStream o = new MemoryStream())
+        using (BinaryWriter bw = new BinaryWriter(o))
+        {
+            bw.Write((short)0); bw.Write((short)1); bw.Write((short)Sizes.Length);
+            int offset = 6 + 16 * Sizes.Length;
+            for (int i = 0; i < Sizes.Length; i++)
+            {
+                bw.Write((byte)(Sizes[i] >= 256 ? 0 : Sizes[i]));
+                bw.Write((byte)(Sizes[i] >= 256 ? 0 : Sizes[i]));
+                bw.Write((byte)0); bw.Write((byte)0);
+                bw.Write((short)1); bw.Write((short)32);
+                bw.Write(pngs[i].Length); bw.Write(offset);
+                offset += pngs[i].Length;
+            }
+            foreach (byte[] p in pngs) bw.Write(p);
+            bw.Flush();
+            return o.ToArray();
+        }
+    }
+
+    // Imagen de icono clásica: BITMAPINFOHEADER + píxeles BGRA de abajo arriba + máscara AND (vacía, manda el alfa).
+    static void WriteDib(Bitmap bmp, Stream s)
+    {
+        int n = bmp.Width;
+        BinaryWriter bw = new BinaryWriter(s);
+        bw.Write(40); bw.Write(n); bw.Write(n * 2);
+        bw.Write((short)1); bw.Write((short)32);
+        bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+        for (int yy = n - 1; yy >= 0; yy--)
+            for (int xx = 0; xx < n; xx++)
+            {
+                Color c = bmp.GetPixel(xx, yy);
+                bw.Write(c.B); bw.Write(c.G); bw.Write(c.R); bw.Write(c.A);
+            }
+        int maskRow = ((n + 31) / 32) * 4;
+        bw.Write(new byte[maskRow * n]);
+        bw.Flush();
     }
 }

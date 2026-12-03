@@ -104,6 +104,7 @@ class MainForm : Form
     static readonly Stopwatch clock = Stopwatch.StartNew();
     static LowLevelMouseProc hookProc; // referencia viva para que el GC no la borre
     IntPtr hook = IntPtr.Zero;
+    readonly object sync = new object(); // el hook (hilo de la ventana) y los temporizadores comparten el estado de los botones
 
     // ---------- estado ----------
     Btn[] btns;
@@ -139,7 +140,7 @@ class MainForm : Form
         for (int i = 0; i < btns.Length; i++)
         {
             Btn tb = btns[i]; int ti = i;
-            tb.HoldTimer = new HiResDelay(this, delegate { ReleasePending(tb, ti); });
+            tb.HoldTimer = new HiResDelay(delegate (int g) { if (ReleasePending(tb, ti, g)) SendUp(ti); });
         }
 
         iconOn = MakeIcon(true);
@@ -192,6 +193,7 @@ class MainForm : Form
                         down = msg == 0x20B; break;
                 }
                 if (idx >= 0)
+                lock (sync)
                 {
                     uint now = (uint)clock.ElapsedMilliseconds;
                     Btn b = btns[idx];
@@ -204,6 +206,9 @@ class MainForm : Form
                             uint g = unchecked(now - b.PendingUpTime);
                             b.PendingUp = false;
                             b.HoldTimer.Stop();
+#if TEST_MODE
+                            Trace.Log("merged idx=" + idx);
+#endif
                             b.Blocked++;
                             AddLog(Lang.T("log_merged", b.Name, g));
                             return (IntPtr)1;
@@ -237,6 +242,9 @@ class MainForm : Form
                             b.PendingUp = true;
                             b.PendingUpTime = now;
                             b.HoldTimer.Start(b.HoldMs);
+#if TEST_MODE
+                            Trace.Log("hold start idx=" + idx + " ms=" + b.HoldMs);
+#endif
                             return (IntPtr)1;
                         }
                         b.LastUp = now; b.HasUp = true;
@@ -249,24 +257,50 @@ class MainForm : Form
     }
 
     // Pasado el tiempo de retención sin rebote: el "soltar" era real, se lo enviamos a Windows.
-    void ReleasePending(Btn b, int idx)
+    // Se llama desde el hilo del temporizador (timerGen = generación que disparó) o desde la ventana (-1).
+    // Importante: SendInput NUNCA desde el hilo que tiene el hook del ratón; Windows puede quedarse
+    // esperando a ese hilo hasta agotar el tiempo del hook (y si pasa a menudo, quita el hook).
+    bool ReleasePending(Btn b, int idx, int timerGen)
     {
-        b.HoldTimer.Stop();
-        if (!b.PendingUp) return;
-        b.PendingUp = false;
-        b.LogicalDown = false;
-        b.LastUp = b.PendingUpTime; b.HasUp = true; // el anti doble clic cuenta desde el soltar real
+        lock (sync)
+        {
+            if (timerGen >= 0)
+            {
+                if (!b.HoldTimer.IsCurrent(timerGen)) return false;
+                // por si el aviso era de una retención anterior: si aún no ha pasado el tiempo, esperar al siguiente
+                if (b.PendingUp && unchecked((uint)clock.ElapsedMilliseconds - b.PendingUpTime) + 2 < (uint)b.HoldMs) return false;
+            }
+            b.HoldTimer.Stop();
+            if (!b.PendingUp) return false;
+            b.PendingUp = false;
+            b.LogicalDown = false;
+            b.LastUp = b.PendingUpTime; b.HasUp = true; // el anti doble clic cuenta desde el soltar real
+        }
+        return true;
+    }
+
+    static void SendUp(int idx)
+    {
         INPUT[] inp = new INPUT[1];
         inp[0].type = 0; // INPUT_MOUSE
         inp[0].mi.dwFlags = UpFlags[idx];
         inp[0].mi.mouseData = UpData[idx];
         inp[0].mi.extra = (IntPtr)0xDEB0;
-        SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+        uint sent = SendInput(1, inp, Marshal.SizeOf(typeof(INPUT)));
+#if TEST_MODE
+        Trace.Log("SendUp idx=" + idx + " SendInput=" + sent);
+#endif
+    }
+
+    // Desde la ventana (pausar, desactivar un botón): el envío va en otro hilo para no bloquear el hook.
+    void ReleasePendingFromUi(Btn b, int idx)
+    {
+        if (ReleasePending(b, idx, -1)) ThreadPool.QueueUserWorkItem(delegate { SendUp(idx); });
     }
 
     void ReleaseAllPending()
     {
-        for (int i = 0; i < btns.Length; i++) ReleasePending(btns[i], i);
+        for (int i = 0; i < btns.Length; i++) ReleasePendingFromUi(btns[i], i);
     }
 
     void AddLog(string s)
@@ -337,7 +371,7 @@ class MainForm : Form
             Label ms2 = new Label { Text = "ms", Left = 374, Top = top, Width = 30 };
             b.Lbl = new Label { Text = "0", Left = 430, Top = top, Width = 100 };
             Btn bb = b;
-            b.Chk.CheckedChanged += delegate { if (loading) return; bb.On = bb.Chk.Checked; bb.SuppressUp = false; if (!bb.On) ReleasePending(bb, Array.IndexOf(btns, bb)); SaveConfig(); };
+            b.Chk.CheckedChanged += delegate { if (loading) return; bb.On = bb.Chk.Checked; bb.SuppressUp = false; if (!bb.On) ReleasePendingFromUi(bb, Array.IndexOf(btns, bb)); SaveConfig(); };
             b.HoldNum.ValueChanged += delegate { if (loading) return; bb.HoldMs = (int)bb.HoldNum.Value; SaveConfig(); };
             b.Num.ValueChanged += delegate { if (loading) return; bb.Ms = (int)bb.Num.Value; SaveConfig(); };
             Controls.AddRange(new Control[] { b.Chk, b.Num, ms, b.HoldNum, ms2, b.Lbl });
@@ -456,8 +490,9 @@ class MainForm : Form
     void ExitApp()
     {
         reallyExit = true;
-        ReleaseAllPending();
+        // primero quitar el hook; así se puede enviar aquí mismo sin riesgo y antes de cerrar
         if (hook != IntPtr.Zero) { UnhookWindowsHookEx(hook); hook = IntPtr.Zero; }
+        for (int i = 0; i < btns.Length; i++) if (ReleasePending(btns[i], i, -1)) SendUp(i);
         tray.Visible = false;
         Application.Exit();
     }
@@ -545,13 +580,13 @@ class HiResDelay
 
     const uint HIGH_RESOLUTION = 0x2, TIMER_ALL_ACCESS = 0x1F0003;
     readonly IntPtr timer;
-    readonly Control owner;
-    readonly MethodInvoker action;
+    readonly Action<int> action;
     volatile int gen;
 
-    public HiResDelay(Control owner, MethodInvoker action)
+    // action se ejecuta en el hilo del temporizador y recibe la generación que disparó
+    public HiResDelay(Action<int> action)
     {
-        this.owner = owner; this.action = action;
+        this.action = action;
         timer = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (timer == IntPtr.Zero) timer = CreateWaitableTimerExW(IntPtr.Zero, IntPtr.Zero, 0, TIMER_ALL_ACCESS);
         Thread t = new Thread(Loop);
@@ -566,6 +601,8 @@ class HiResDelay
         SetWaitableTimer(timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false);
     }
 
+    public bool IsCurrent(int g) { return g == gen; }
+
     public void Stop()
     {
         gen++;
@@ -578,10 +615,10 @@ class HiResDelay
         {
             WaitForSingleObject(timer, 0xFFFFFFFF);
             int g = gen;
-            try
-            {
-                owner.BeginInvoke((MethodInvoker)delegate { if (g == gen) action(); });
-            }
+#if TEST_MODE
+            Trace.Log("timer fired g=" + g);
+#endif
+            try { action(g); }
             catch { }
         }
     }
@@ -813,3 +850,15 @@ static class IconArt
         bw.Flush();
     }
 }
+
+#if TEST_MODE
+static class Trace
+{
+    static readonly Stopwatch sw = Stopwatch.StartNew();
+    public static void Log(string s)
+    {
+        lock (sw) File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.ExecutablePath), "trace.txt"),
+            sw.ElapsedMilliseconds + "  " + s + Environment.NewLine);
+    }
+}
+#endif

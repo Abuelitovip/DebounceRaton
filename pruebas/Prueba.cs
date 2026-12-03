@@ -71,7 +71,7 @@ class Prueba
             Thread.Sleep(500);
             Mark("C) mantener con rebote de 10 ms");
             D(); Thread.Sleep(400); U(); Thread.Sleep(10); D(); Thread.Sleep(400); U();
-            Thread.Sleep(500);
+            Thread.Sleep(1000); // margen para que llegue el último soltar retenido
             Application.Exit();
         });
         t.IsBackground = true; t.Start();

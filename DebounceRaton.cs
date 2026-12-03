@@ -19,8 +19,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("DebounceRaton")]
 [assembly: AssemblyCompany("Abuelitovip")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Abuelitovip - Licencia MIT - github.com/Abuelitovip/DebounceRaton")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 static class Program
 {

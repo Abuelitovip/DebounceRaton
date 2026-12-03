@@ -1,0 +1,56 @@
+# DebounceRaton
+
+Pequeña app para Windows que evita los **dobles clics fantasma** y los **cortes al mantener pulsado** que provocan los pulsadores de ratón gastados (rebote del switch).
+
+Un solo `.exe` de ~25 KB, sin instalación ni dependencias: usa el .NET Framework 4 que ya viene con Windows 10/11.
+
+## Qué hace
+
+Por cada botón (izquierdo, derecho, central y los dos laterales) tiene dos tiempos configurables:
+
+| Ajuste | Qué hace |
+|---|---|
+| **Anti doble clic** | Ignora una pulsación que llega antes de X ms desde que soltaste ese botón. Elimina los dobles clics fantasma. |
+| **Retener soltar** | Cada "soltar" espera X ms antes de enviarse. Si en ese tiempo llega un "pulsar", era un rebote: se descartan los dos y el botón sigue pulsado. Protege arrastres y pulsaciones largas. `0` = desactivado. |
+
+Ejemplo: mantienes el clic 9 segundos y a los 3 s el ratón suelta y vuelve a pulsar solo 80 ms después. Con "Retener soltar" a 100 ms o más, el programa en primer plano ve una única pulsación de 9 s.
+
+**A tener en cuenta:** cada "soltar" llega con el retraso de "Retener soltar", y un doble clic real tiene que separar sus clics más que los dos tiempos. Ambos valores deben ser algo mayores que el rebote más largo de tu ratón.
+
+## Cómo ajustarlo
+
+La ventana tiene un **registro en vivo** de cada clic con los ms transcurridos desde que soltaste:
+
+- `ok (xx ms desde soltar)`: pulsación aceptada. Haz dobles clics normales para ver tus tiempos reales.
+- `BLOQUEADO (xx ms desde soltar)`: el anti doble clic la ha descartado.
+- `REBOTE AL MANTENER, unido (xx ms)`: la retención ha juntado un soltar+pulsar falso.
+
+Si ves `BLOQUEADO` mientras mantenías el botón, ese rebote se coló a través de la retención: sube "Retener soltar" por encima de esos ms.
+
+Más cosas:
+- Se queda en la **bandeja del sistema** (icono verde = activo, gris = pausado). Clic derecho para pausar o salir.
+- Opción **Iniciar con Windows**.
+- La configuración se guarda en `%APPDATA%\DebounceRaton\config.ini`.
+- Ignora los clics simulados por otros programas (macros, automatizaciones).
+
+## Descargar
+
+Baja `DebounceRaton.exe` de la sección [Releases](../../releases) y ábrelo. Al ser un ejecutable sin firmar que vigila el ratón, Windows SmartScreen o algún antivirus pueden avisar; si prefieres, compílalo tú mismo (abajo).
+
+## Compilar
+
+No hace falta instalar nada. En PowerShell, dentro de la carpeta del repositorio:
+
+```powershell
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /target:winexe /optimize+ /out:DebounceRaton.exe DebounceRaton.cs
+```
+
+## Cómo funciona por dentro
+
+Instala un hook de ratón de bajo nivel (`WH_MOUSE_LL`) que descarta las pulsaciones y sueltas que considera rebote. Cuando retiene un "soltar" y no llega ningún rebote, lo reenvía con `SendInput` usando un temporizador de alta resolución (~1 ms).
+
+`pruebas/Prueba.cs` simula secuencias de clics (sin que lleguen a ninguna ventana) contra una compilación con `/define:TEST_MODE` y muestra lo que deja pasar el filtro.
+
+## Licencia
+
+[MIT](LICENSE)

@@ -13,6 +13,15 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+// Datos que Windows muestra en Propiedades > Detalles del .exe
+[assembly: AssemblyTitle("DebounceRaton - filtro anti doble clic para el ratón")]
+[assembly: AssemblyDescription("DebounceRaton - filtro anti doble clic para el ratón")]
+[assembly: AssemblyProduct("DebounceRaton")]
+[assembly: AssemblyCompany("Abuelitovip")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Abuelitovip - Licencia MIT - github.com/Abuelitovip/DebounceRaton")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
+
 static class Program
 {
     [STAThread]
@@ -21,7 +30,7 @@ static class Program
         int ei = Array.IndexOf(args, "/exportar-icono");
         if (ei >= 0 && ei + 1 < args.Length)
         {
-            File.WriteAllBytes(args[ei + 1], IconArt.BuildIco(Array.IndexOf(args, "pausado") < 0));
+            File.WriteAllBytes(args[ei + 1], IconArt.BuildIco(Array.IndexOf(args, "pausado") < 0, 64));
             return;
         }
         bool created;
@@ -455,7 +464,10 @@ class MainForm : Form
 
     static Icon MakeIcon(bool on)
     {
-        return new Icon(new MemoryStream(IconArt.BuildIco(on)));
+        // en memoria, dibujado justo a los tamaños que usa este PC (bandeja y ventana): nítido sin guardar más tamaños
+        int small = SystemInformation.SmallIconSize.Width, big = SystemInformation.IconSize.Width;
+        byte[] ico = small == big ? IconArt.BuildIco(on, small) : IconArt.BuildIco(on, small, big);
+        return new Icon(new MemoryStream(ico));
     }
 
     // ---------- configuración ----------
@@ -684,10 +696,9 @@ static class Lang
 
 // Icono del programa: un ratón con el botón izquierdo resaltado. Verde = activo, gris = pausado.
 // Se dibuja en código; "DebounceRaton.exe /exportar-icono icono.ico" guarda la versión activa en un .ico
-// (compilar.bat lo usa como icono del .exe).
+// de 64x64 (compilar.bat lo usa como icono del .exe).
 static class IconArt
 {
-    static readonly int[] Sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
 
     public static void Draw(Graphics g, int size, bool on)
     {
@@ -745,9 +756,9 @@ static class IconArt
         }
     }
 
-    // .ico con varios tamaños: 256 px en PNG (lo normal) y el resto como mapa de bits de 32 bits,
+    // .ico con los tamaños pedidos, como mapa de bits de 32 bits (256 px o más irían en PNG),
     // que es lo que entienden bien tanto Windows como System.Drawing.
-    public static byte[] BuildIco(bool on)
+    public static byte[] BuildIco(bool on, params int[] Sizes)
     {
         List<byte[]> pngs = new List<byte[]>();
         foreach (int sz in Sizes)

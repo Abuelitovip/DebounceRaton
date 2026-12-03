@@ -14,7 +14,7 @@ language=Language:
 help=Double-click block: a press is ignored if it comes less than X ms after you released that button.\nRelease hold: every release waits X ms; if a press arrives right after, it was a glitch and the button stays held (protects drags and long presses). 0 = no hold.
 
 col_button=Button
-col_click=Double-click block
+click_all=Double-click block (all buttons):
 hold_all=Release hold (all buttons):
 col_blocked=Blocked
 

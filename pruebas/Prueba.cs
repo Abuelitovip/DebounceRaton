@@ -3,7 +3,7 @@
 //   csc /target:winexe /define:TEST_MODE /out:pruebas\DebounceTest.exe /resource:idiomas\es.txt,lang.es.txt /resource:idiomas\en.txt,lang.en.txt DebounceRaton.cs
 //   csc /target:exe /r:System.Windows.Forms.dll /out:pruebas\Prueba.exe pruebas\Prueba.cs
 //   pruebas\Prueba.exe pruebas\DebounceTest.exe
-// La versión TEST lee sus tiempos de config_test.ini junto a DebounceTest.exe (p. ej. left_ms=300, hold=50).
+// La versión TEST lee sus tiempos de config_test.ini junto a DebounceTest.exe (p. ej. click_ms=300, hold=50).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
